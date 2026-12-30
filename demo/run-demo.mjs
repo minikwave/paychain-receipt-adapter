@@ -39,7 +39,7 @@ const money = (amountMinor, decimals) => {
 
 out("PayChain Receipt Adapter — offline demo");
 out("--------------------------------------------------------------------------------");
-out("  neutral core : @softledgers/verify 0.1.0 (zero dependencies, no network)");
+out("  neutral core : @softledgers/verify 0.2.0 (zero dependencies, no network)");
 out("  network      : PayChain Testnet (eip155:42472) — first-class reference profile");
 out("  inputs       : synthetic only (no RPC, no key, no chain data)");
 out("");

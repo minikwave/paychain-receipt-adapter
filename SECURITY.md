@@ -2,10 +2,11 @@
 
 ## Scope
 
-`@softledgers/paychain-receipt-adapter` is a pure, offline reference adapter.
-It opens no network connections, reads no environment variables, holds no keys
-and moves no funds. Every verdict is delegated to the dependency-free
-`@softledgers/verify` core, which is published separately at
+`@softledgers/paychain-receipt-adapter` is PayChain v2 — a SoftLedger-based,
+standards-compatible payment and settlement receipt layer — and a pure, offline
+reference adapter. It opens no network connections, reads no environment
+variables, holds no keys and moves no funds. Every verdict is delegated to the
+dependency-free `@softledgers/verify` core, which is published separately at
 https://github.com/minikwave/softledger-verify.
 
 A bug that makes a receipt verdict wrong is a security issue, because
@@ -44,6 +45,16 @@ Examples of verdict-breaking behavior in this adapter:
   `INDETERMINATE` and HOLD;
 - more than one transfer of the settlement token in one receipt is silently
   reduced to one;
+- a standard receipt gives `credential: "PERMITTED"` or a non-hold verdict for
+a recipient that is `NOT_EXPECTED` / `NOT_EVALUABLE`, a changed
+method-specific state (for example a proxy implementation swap), or a first
+payment without a published record naming the recipient;
+- a revocation promptness `FAIL` or `NOT_EVALUABLE` is turned into a pass, or
+a missing time becomes a zero delay;
+- a classic `(hash(N), txIndex 0)` block-start anchor is accepted as an
+end-of-block anchor, or block N+1 being unavailable falls back to block N;
+- `createBoundedBlockReader` waits without a bound, or a permit is released
+before cleanup finishes;
 - `fundMovementByEvidenceChain` is anything other than `0`,
   `crossChainAssetTransferClaimed` is anything other than `false`, or
   `actionable` becomes `true`;
@@ -53,6 +64,7 @@ Examples of verdict-breaking behavior in this adapter:
 
 | Version | Supported |
 |---|---|
+| 0.2.x | Yes |
 | 0.1.x | Yes |
 
 ## Disclosure

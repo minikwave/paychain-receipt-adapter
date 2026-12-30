@@ -16,7 +16,10 @@ const PUBLIC_FILES = [
   "src/paychain-profile.js",
   "src/evm-transfer.js",
   "src/receipt-adapter.js",
+  "src/standard-receipt.js",
+  "src/bounded-reader.js",
   "demo/run-demo.mjs",
+  "demo/run-standards-demo.mjs",
   "demo/demo-data.mjs",
 ];
 
@@ -25,14 +28,19 @@ test("package metadata declares Apache-2.0 and pins the neutral @softledgers/ver
   assert.equal(pkg.name, "@softledgers/paychain-receipt-adapter");
   assert.equal(pkg.license, "Apache-2.0");
   assert.equal(pkg.type, "module");
+  assert.match(pkg.version, /^0\.2\./);
+  assert.match(pkg.description, /PayChain v2/);
+  assert.match(pkg.author, /Blockwave Labs/);
   assert.match(pkg.dependencies["@softledgers/verify"], /minikwave\/softledger-verify#/);
   assert.equal(Object.keys(pkg.dependencies).length, 1);
 });
 
-test("LICENSE is the Apache License 2.0", () => {
+test("LICENSE is the Apache License 2.0 and names PayChain v2 and the maintainer", () => {
   const license = read("LICENSE");
   assert.match(license, /Apache License\s+Version 2\.0, January 2004/);
   assert.match(license, /Copyright 2026 Blockwave Labs/);
+  assert.match(license, /PayChain v2/);
+  assert.match(license, /@minikwave/);
 });
 
 test("README carries the AI-assistance notice, core link and independence disclaimer", () => {
@@ -46,6 +54,10 @@ test("README carries the AI-assistance notice, core link and independence discla
   assert.match(readme, /The corporate card for AI agents/);
   assert.match(readme, /eip155:42472/);
   assert.match(readme, /USD-TEST/);
+  assert.match(readme, /PayChain v2/);
+  assert.match(readme, /Blockwave Labs/);
+  assert.match(readme, /@minikwave/);
+  assert.match(readme, /Built from our upstream work/);
 });
 
 test("SECURITY.md exists and names a reporting contact", () => {

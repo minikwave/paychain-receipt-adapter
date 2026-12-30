@@ -1,7 +1,7 @@
 {
   "name": "@softledgers/paychain-receipt-adapter",
-  "version": "0.1.0",
-  "description": "Independent reference receipt adapter for PayChain Testnet (eip155:42472): maps ERC-20 transfer observations to CrossChainReceiptV1 legs, attaches optional PayChain anchor legs, and delegates every verdict to the neutral @softledgers/verify core.",
+  "version": "0.2.0",
+  "description": "PayChain v2 — a SoftLedger-based, standards-compatible payment and settlement receipt layer. Independent reference receipt adapter for PayChain Testnet (eip155:42472): maps ERC-20 transfer observations to CrossChainReceiptV1 legs, attaches optional PayChain anchor legs, binds x402, MPP, A2A and UCP receipts to one canonical envelope, and delegates every verdict to the neutral @softledgers/verify core.",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
@@ -12,7 +12,9 @@
     ".": "./src/index.js",
     "./paychain-profile": "./src/paychain-profile.js",
     "./evm-transfer": "./src/evm-transfer.js",
-    "./receipt-adapter": "./src/receipt-adapter.js"
+    "./receipt-adapter": "./src/receipt-adapter.js",
+    "./standard-receipt": "./src/standard-receipt.js",
+    "./bounded-reader": "./src/bounded-reader.js"
   },
   "repository": {
     "type": "git",
@@ -20,10 +22,12 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "demo": "node demo/run-demo.mjs"
+    "demo": "node demo/run-demo.mjs && node demo/run-standards-demo.mjs",
+    "demo:base": "node demo/run-demo.mjs",
+    "demo:standards": "node demo/run-standards-demo.mjs"
   },
   "dependencies": {
-    "@softledgers/verify": "github:minikwave/softledger-verify#eaec02a37a33616e07b3ece9038973119ec91fc0"
+    "@softledgers/verify": "github:minikwave/softledger-verify#6747a115acd5764bb05db60619d61a846f5a84ea"
   },
   "keywords": [
     "paychain",
@@ -31,6 +35,16 @@
     "x402",
     "settlement",
     "verification",
-    "reference-adapter"
-  ]
+    "reference-adapter",
+    "paychain-v2",
+    "mpp",
+    "a2a",
+    "ucp",
+    "standards"
+  ],
+  "author": "Blockwave Labs Co., Ltd. (@minikwave)",
+  "maintainers": [
+    "Blockwave Labs Co., Ltd. (@minikwave)"
+  ],
+  "homepage": "https://github.com/minikwave/paychain-receipt-adapter"
 }

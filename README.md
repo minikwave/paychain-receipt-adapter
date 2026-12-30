@@ -1,8 +1,13 @@
-# paychain-receipt-adapter
+# PayChain v2 · paychain-receipt-adapter
 
-**An independent reference receipt adapter that connects the PayChain Testnet
-(`eip155:42472`) to the neutral [softledger-verify](https://github.com/minikwave/softledger-verify)
-core.**
+**PayChain v2 — a SoftLedger-based, standards-compatible payment and settlement receipt layer.**
+Open source under **Apache-2.0**, copyright 2026 **Blockwave Labs Co., Ltd.**, owned and
+maintained by **Blockwave Labs** ([@minikwave](https://github.com/minikwave)).
+
+This repository is the receipt adapter of PayChain v2: an independent reference adapter
+that connects the PayChain Testnet (`eip155:42472`) to the neutral
+[softledger-verify](https://github.com/minikwave/softledger-verify) core, and binds
+**x402 · MPP · A2A · UCP** payments into one compatible receipt envelope.
 
 Part of Blockwave Labs' SoftLedger showcase around **The corporate card for AI agents** —
 the verification primitives live in a chain-agnostic, Apache-2.0 core, and the
@@ -45,10 +50,15 @@ not the chain id.
 Requires Node.js 20+.
 
 ```bash
-npm install        # pulls the pinned @softledgers/verify core from GitHub
-npm run demo       # the offline walkthrough (no RPC, no key, no wallet)
-npm test           # unit tests
+npm install          # pulls the pinned @softledgers/verify core from GitHub
+npm run demo         # both offline walkthroughs (base receipt + x402/MPP/A2A/UCP)
+npm test             # unit tests
 ```
+
+`npm run demo` runs `demo/run-demo.mjs` (the asset-guard and anchor walkthrough)
+and then `demo/run-standards-demo.mjs` (one command that reproduces the
+`x402 · MPP · A2A · UCP` compatible receipt flow). They can also be run alone as
+`npm run demo:base` and `npm run demo:standards`.
 
 The demo and the tests run entirely offline. All identifiers in them are
 synthetic (repeated hex bytes) and are not on-chain data. The only network step
@@ -62,11 +72,14 @@ the core is published to npm.
 | `src/paychain-profile.js` | Chain profiles: PayChain Testnet (`eip155:42472`) first-class reference, plus Base, Ethereum, Solana and BNB Smart Chain with the same fields; the USD-TEST descriptor (`officiality: "TEST"`) and public official stablecoin descriptors. No RPC URL, host or key is stored. |
 | `src/evm-transfer.js` | Pure mapping of an EVM transaction receipt (ERC-20 `Transfer` log) to a normalized transfer observation. Ignores removed logs, other tokens and other topics. |
 | `src/receipt-adapter.js` | Observation → `CrossChainReceiptV1` execution leg (x402 settlement reference grade + payTo destination + source view + finality state + officiality guard) → receipt → optional PayChain anchor leg → verdict from the core. |
+| `src/standard-receipt.js` | `StandardReceiptV2`: one envelope for `x402`, `MPP`, `A2A` and `UCP` — recipient binding (`mpp-binding`), revocation promptness (`nti.revocation.promptness/1`), end-of-block anchor guard, and the shared `CrossChainReceiptV1` verdict. |
+| `src/bounded-reader.js` | Wraps a caller-supplied block reader in a permit pool with a deadline; a timed-out call returns no header and the anchor lookup holds instead of hanging. |
 | `src/index.js` | Package exports. |
 | `demo/run-demo.mjs` | Offline demo with assertions: standard checks, USD-TEST HOLD, anchor, OFFICIAL contrast, counterfactual. |
+| `demo/run-standards-demo.mjs` | Offline one-command demo: the same payment as x402, MPP, A2A and UCP receipts, plus binding decline, revocation promptness and end-of-block anchor guard. |
 | `demo/demo-data.mjs` | Synthetic demo inputs (clearly not chain data). |
 | `docs/ARCHITECTURE.md` | Connection diagram, verdict ladder, same-spec symmetry across chains, standards wiring. |
-| `test/` | Tests for the profile table, receipt mapping, adapter verdicts, the demo and package hygiene. |
+| `test/` | Tests for the profile table, receipt mapping, adapter verdicts, standard receipt envelope, bounded reader, the demos and package hygiene. |
 
 ## How a receipt is decided
 
@@ -93,6 +106,88 @@ the core is published to npm.
 Every verdict carries `actionable: false`, `fundMovementByEvidenceChain: 0` and
 `crossChainAssetTransferClaimed: false`.
 
+## Cross-standard compatible receipt (PayChain v2)
+
+`buildStandardReceipt` in `src/standard-receipt.js` turns the same payment into one
+`StandardReceiptV2` envelope (`softledger.standard-receipt.v2`) for **x402, MPP, A2A
+and UCP**. Each standard keeps its own challenge and credential vocabulary; the
+canonical fields and the verdict words are shared.
+
+| Standard | Challenge (descriptive) | Recipient field | Default payment method |
+|---|---|---|---|
+| `x402` | payment-required challenge | `payTo` | `x402` |
+| `MPP` | Payment challenge | `recipient` | from the challenge (no default) |
+| `A2A` | task payment request through the x402 extension | `payTo` | `a2a-x402` |
+| `UCP` | checkout payment request | `payee` | `ucp-checkout` |
+
+One call evaluates four layers and keeps them separate:
+
+1. **Recipient binding** — `evaluateExpectedRecipient` from `@softledgers/verify/mpp-binding`.
+   The record key is `(realm, paymentMethod, network)`. A later payment compares the
+   recipient and the method-specific state (a proxy implementation swap changes a
+   storage slot, not the code); an uncompleted state or published-record lookup is
+   `NOT_EVALUABLE`, never a pass; a published record naming another recipient is
+   `NOT_EXPECTED`. At a first payment the policy decides, and
+   `require-published-binding` pays only if a published record **names** the
+   recipient. Only `EXPECTED` carries `credential: "PERMITTED"`; a declined
+   recipient stops before any credential or transfer evaluation.
+2. **Revocation promptness** (optional) — `evaluateRevocationPromptness`
+   (`nti.revocation.promptness/1`). Promptness is evaluated only where ordering is
+   established (commit, quorum, authenticated verifier position); a missing time is
+   `NOT_EVALUABLE` with `delayMs: null`, never zero; no bound named is at most
+   `ALLOW_CONDITIONAL`. A `FAIL` applies to the promptness layer only and downgrades
+   the envelope to `HOLD`.
+3. **Execution receipt** — `buildPaychainReceiptFromTransfer` produces the same
+   `CrossChainReceiptV1` verdict ladder used everywhere else (`SETTLED`,
+   `RECONCILED`, `HOLD`, `FAILED`, `NOT_EVALUABLE`).
+4. **End-of-block anchor** (optional) — when supplied, it must be a valid
+   end-of-block anchor: block N+1 with `txIndex` 0 for the execution snapshot block N
+   (`resolveEndOfBlockAnchor` in the core). Block N at `txIndex` 0 is
+   `STATE_TIME_MISMATCH`; block N+1 unavailable is `NEXT_BLOCK_UNAVAILABLE` and never
+   falls back to block N.
+
+The envelope carries `recipientBinding`, `revocationPromptness`,
+`endOfBlockAnchor` and `endOfBlockAnchorStatus`, `receipt` (the
+`CrossChainReceiptV1`), `receiptVerdict`, `reasons`, `compatibility` (shared
+schemas, profile and verdict vocabulary) and the fixed flags `actionable: false`,
+`fundMovementByEvidenceChain: 0`, `crossChainAssetTransferClaimed: false`.
+
+`createBoundedBlockReader` in `src/bounded-reader.js` wraps a caller-supplied
+block reader in a permit pool from `@softledgers/verify/bounded-wait`: every call
+carries a positive finite timeout, a saturated pool answers `TIMEOUT` instead of
+hanging, and a failed call returns `null` so the anchor lookup holds.
+
+## Built from our upstream work
+
+PayChain v2 applies lessons from standards and open-source work done by Blockwave
+Labs (`@minikwave`) on December 30, 2026. The state column is what the public
+record showed on that day: an open pull request is not a merged change, and
+bitcoin/bips #2430 was reviewed by us, not authored by us.
+
+| Upstream work | Role | State | Link |
+|---|---|---|---|
+| `bitcoin/bips` #2430 — BIP-360 `p2mr.py` structure checks and empty expectations (author: BitcoinHODLiday) | Reviewer (two independent reruns; two review points adopted before merge) | MERGED | https://github.com/bitcoin/bips/pull/2430 |
+| `paradigmxyz/iron-proxy` #364 — configurable MITM leaf certificate key algorithm (`ecdsa-p384`) | Author | MERGED | https://github.com/paradigmxyz/iron-proxy/pull/364 |
+| `tempoxyz/mpp-specs` #451 — what an expected recipient means for an automated client | Review comment (per-payment-method record key, method-specific state, first payment must name the recipient) | OPEN | https://github.com/tempoxyz/mpp-specs/pull/451 |
+| `google-agentic-commerce/a2a-x402` #267 — 10-point payment security checklist in §10 | Author | OPEN | https://github.com/google-agentic-commerce/a2a-x402/pull/267 |
+| `propeller-heads/tycho` #2116 — read full storage snapshots at the end of the block | Author | OPEN | https://github.com/propeller-heads/tycho/pull/2116 |
+| `propeller-heads/tycho` #2117 — skip stale updates behind the cached RPC head | Author | OPEN | https://github.com/propeller-heads/tycho/pull/2117 |
+| `SorellaLabs/brontes` #865 — stop passing overlapping `&mut` in `modify_node_spans` | Author | OPEN | https://github.com/SorellaLabs/brontes/pull/865 |
+
+What each one contributes here:
+
+- **mpp-specs #451** → `mpp-binding` in the core and the recipient-binding layer
+  of `StandardReceiptV2`.
+- **tycho #2116** → the end-of-block N+1 anchor guard (`resolveEndOfBlockAnchor`,
+  `assertEndOfBlockAnchor`, `createEndOfBlockAnchorResolver`).
+- **tycho #2117** → a bounded, shared header lookup in the anchor resolver
+  (one lookup per block across a batch, failed lookup evicted).
+- **a2a-x402 #267** → the A2A profile of the standard receipt envelope and the
+  payment-security gates it shares with the other standards.
+- **iron-proxy #364**, **bitcoin/bips #2430** and **brontes #865** → the same
+  day's upstream work; they have no direct code mapping here beyond the
+  fail-closed, verified-before-merge posture these modules follow.
+
 ## Standards wired
 
 The chain-agnostic rules come from the public standard texts and live in
@@ -102,10 +197,13 @@ The chain-agnostic rules come from the public standard texts and live in
 |---|---|---|
 | x402 settlement reference (§5.3.3) | `x402-settlement` | grading the execution transaction hash |
 | x402 payTo readiness | `x402-payto` | payout destination check |
+| Expected recipient binding | `mpp-binding` | recipient binding per `(realm, paymentMethod, network)` in `StandardReceiptV2` |
+| NTI revocation promptness (`nti.revocation.promptness/1`) | `nti-revocation-promptness` | optional promptness layer in `StandardReceiptV2` |
 | SoftLedger finality | `softledger-finality` | `INDETERMINATE` ≠ `FAILED` |
-| Block snapshot / source view | `block-snapshot` | complete five-field source view |
+| Block snapshot / source view / end-of-block anchor | `block-snapshot` | complete five-field source view; block N+1 anchor guard |
 | Settlement asset descriptor | `settlement-asset` | `OFFICIAL` / `TEST` / `UNOFFICIAL` guard |
 | CrossChainReceiptV1 | `cross-chain-receipt` | schema, payload hash, verdict ladder |
+| Bounded wait | `bounded-wait` | deadline-bounded permit pool behind `createBoundedBlockReader` |
 
 WIMSE attempt receipts, W3C `NOT_EVALUABLE` authority-order verdicts and CFRG
 ML-DSA context cases are chain-independent and remain in the core; this adapter
@@ -125,6 +223,11 @@ neither re-implements nor duplicates them.
 
 - The demo uses synthetic receipts, block hashes and transaction hashes. No
   real testnet transaction is included or claimed.
+- The standard-receipt demo's binding records, method states, published records,
+  revocation times, verifier positions and block headers are synthetic too; the
+  demo evaluates synthetic inputs only.
+- Upstream pull-request states in "Built from our upstream work" were checked on
+  December 30, 2026; only #2430 (reviewed) and #364 (authored) were merged.
 - Finality depths in the profile table are illustrative policy defaults
   (PayChain Testnet 12, Base 12, Ethereum 12, Solana 32, BNB Smart Chain 15)
   and must be re-checked against each network's current guidance before any
@@ -136,7 +239,9 @@ neither re-implements nor duplicates them.
 
 ## License and naming
 
-Apache-2.0. See [LICENSE](LICENSE). SoftLedger is not affiliated with SoftLedger
-Inc. (softledger.com). The public npm scope is `@softledgers`.
+Apache-2.0. See [LICENSE](LICENSE). PayChain v2 is copyright 2026 Blockwave
+Labs Co., Ltd. and maintained by Blockwave Labs (@minikwave). SoftLedger is not
+affiliated with SoftLedger Inc. (softledger.com). The public npm scope is
+`@softledgers`.
 
 Security reports: see [SECURITY.md](SECURITY.md).

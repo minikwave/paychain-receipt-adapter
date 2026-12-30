@@ -1,8 +1,9 @@
-# Architecture — PayChain Receipt Adapter
+# Architecture — PayChain v2 Receipt Adapter
 
-This document describes how the PayChain-specific adapter connects to the
-neutral `@softledgers/verify` core, and how the same receipt spec applies to
-PayChain Testnet and to Base, Ethereum, Solana and BNB Smart Chain.
+This document describes how the PayChain v2 receipt adapter connects to the
+neutral `@softledgers/verify` core, how the same receipt spec applies to
+PayChain Testnet and to Base, Ethereum, Solana and BNB Smart Chain, and how
+`x402`, `MPP`, `A2A` and `UCP` payments share one `StandardReceiptV2` envelope.
 
 ## 1. Where this repository sits
 
@@ -157,11 +158,15 @@ evaluates in this order and stops at the first blocking condition:
 |---|---|---|---|
 | **S1** x402 settlement reference (§5.3.3) | outcome first; closed reference types; no trimming; byte equality between `reference.value` and `transaction`; malformed always holds | `x402-settlement` | execution leg `reference.grade` |
 | **S2** x402 payTo | a transfer that reached another account is `payout_redirected`, even for the right amount | `x402-payto` | pre-receipt destination check |
+| **S2b** expected recipient binding | record key `(realm, paymentMethod, network)`; method-specific state unchanged (proxy implementation swap changes a slot, not the code); uncompleted check is `NOT_EVALUABLE`; first-payment `require-published-binding` must name the recipient; declined recipient → no credential | `mpp-binding` | `StandardReceiptV2` recipient binding layer |
+| **S2c** revocation promptness | `nti.revocation.promptness/1`: evaluated only where ordering is established; missing time is not zero delay; no bound → at most `ALLOW_CONDITIONAL`; FAIL on this layer only | `nti-revocation-promptness` | optional promptness layer in `StandardReceiptV2` |
 | **S3** WIMSE attempt receipt | `attemptId` idempotency, unknown = `HOLD_RECONCILE`, withdrawn = `FINAL_DECLINE`, late re-presentation | `wimse-attempt` | chain-independent — stays in the core; a receipt may cite an attempt-independent `intentId` |
 | **S4** W3C `NOT_EVALUABLE` | conflicting authority order never chooses a side | `w3c-not-evaluable` | chain-independent — stays in the core |
 | **S5** CFRG ML-DSA context | omitted and explicit-empty context are different cases | `cfrg-mldsa-context` | chain-independent — stays in the core |
 | **S0** SoftLedger finality | `INDETERMINATE ≠ FAILED`; only `SETTLED` may settle | `softledger-finality` | execution/anchor `finalityState` |
 | block snapshot | one verdict reads one `{blockNumber, blockHash, stateTime}`; five-field source view | `block-snapshot` | `sourceView` completeness |
+| end-of-block anchor | block N's end-of-block storage is anchored on block N+1 with `txIndex` 0; missing N+1 fails closed (`NEXT_BLOCK_UNAVAILABLE`), never block N | `block-snapshot` | optional `endOfBlockAnchor` in `StandardReceiptV2` |
+| bounded wait | every permit wait carries a positive finite timeout; precheck before permit; cleanup awaited before release | `bounded-wait` | `createBoundedBlockReader` |
 | settlement asset | only `OFFICIAL` is settlement-ready | `settlement-asset` | asset guard |
 | `CrossChainReceiptV1` | one event across execution / settlement / anchor legs; no bridge claim | `cross-chain-receipt` | receipt + verdict |
 
@@ -200,6 +205,54 @@ on the same `eip155:42472` leg (`SETTLEMENT_ASSET_READY` → `RECONCILED` withou
 anchor, `SETTLED` with anchor) to show that the registry decides, not the chain
 id. No official stablecoin is issued on PayChain Testnet today.
 
+## 7-A. StandardReceiptV2 — x402 · MPP · A2A · UCP
+
+`buildStandardReceipt(input)` in `src/standard-receipt.js` produces one envelope
+(`softledger.standard-receipt.v2`) regardless of the standard. Each standard
+profile only describes how its own vocabulary maps to the canonical fields:
+
+| Standard | Challenge (descriptive) | Recipient field | Default payment method |
+|---|---|---|---|
+| `x402` | payment-required challenge | `payTo` | `x402` |
+| `MPP` | Payment challenge | `recipient` | from the challenge |
+| `A2A` | task payment request through the x402 extension | `payTo` | `a2a-x402` |
+| `UCP` | checkout payment request | `payee` | `ucp-checkout` |
+
+Evaluation order:
+
+```
+standard profile
+   │
+   ├─ 1. recipient binding      evaluateExpectedRecipient (mpp-binding)
+   │        decision != EXPECTED → credential NOT_PERMITTED, stop
+   │
+   ├─ 2. revocation promptness  evaluateRevocationPromptness (optional)
+   │        nti.revocation.promptness/1, ordering prerequisite
+   │
+   ├─ 3. execution receipt      buildPaychainReceiptFromTransfer → CrossChainReceiptV1
+   │
+   └─ 4. end-of-block anchor    isValidEndOfBlockAnchor (optional)
+            block N+1, txIndex 0, for the execution snapshot block N
+   ▼
+StandardReceiptV2 { verdict, reasons, credential, recipientBinding,
+                    revocationPromptness, endOfBlockAnchor, receipt,
+                    receiptVerdict, compatibility, actionable: false, ... }
+```
+
+- A binding that is `NOT_EXPECTED` holds the envelope (`HOLD`); one that is
+  `NOT_EVALUABLE` gives `NOT_EVALUABLE`. Neither creates a credential.
+- A revocation promptness `FAIL` / `ALLOW_CONDITIONAL` downgrades a settled or
+  reconciled receipt to `HOLD`; `NOT_EVALUABLE` downgrades it to `NOT_EVALUABLE`.
+- A classic block-start anchor is rejected (`END_OF_BLOCK_ANCHOR_INVALID`); a
+  valid anchor for another block is `END_OF_BLOCK_ANCHOR_MISMATCH`.
+- Every envelope carries `actionable: false`, `fundMovementByEvidenceChain: 0`
+  and `crossChainAssetTransferClaimed: false`.
+
+`demo/run-standards-demo.mjs` (run by `npm run demo`) reproduces this flow for
+all four standards in one command, including a declined first payment, a proxy
+implementation swap, a revocation promptness failure and the end-of-block
+anchor guard.
+
 ## 8. Trust boundaries and what is intentionally absent
 
 - **No network client.** No RPC URL, host, transport, API key or signer exists
@@ -218,23 +271,28 @@ id. No official stablecoin is issued on PayChain Testnet today.
 
 ```
 paychain-receipt-adapter/
-├── LICENSE                      Apache-2.0 (Copyright 2026 Blockwave Labs Co., Ltd.)
-├── README.md                    overview, quick start, honest limits
+├── LICENSE                      Apache-2.0 (Copyright 2026 Blockwave Labs Co., Ltd., PayChain v2)
+├── README.md                    overview, PayChain v2 positioning, upstream work, honest limits
 ├── SECURITY.md                  scope, reporting, verdict-breaking bugs
-├── package.json                 @softledgers/paychain-receipt-adapter 0.1.0
+├── package.json                 @softledgers/paychain-receipt-adapter 0.2.0
 ├── docs/ARCHITECTURE.md         this document
 ├── src/
 │   ├── index.js
 │   ├── paychain-profile.js      chain profiles + asset descriptors (no URLs)
 │   ├── evm-transfer.js          EVM receipt → transfer observation
-│   └── receipt-adapter.js       observation → CrossChainReceiptV1 → verdict
+│   ├── receipt-adapter.js       observation → CrossChainReceiptV1 → verdict
+│   ├── standard-receipt.js      x402 · MPP · A2A · UCP → StandardReceiptV2
+│   └── bounded-reader.js        permit-bounded block reader wrapper
 ├── demo/
-│   ├── run-demo.mjs             offline demo with assertions
+│   ├── run-demo.mjs             offline base demo with assertions
+│   ├── run-standards-demo.mjs   offline x402/MPP/A2A/UCP receipt demo
 │   └── demo-data.mjs            synthetic inputs
 └── test/
     ├── paychain-profile.test.mjs
     ├── evm-transfer.test.mjs
     ├── receipt-adapter.test.mjs
+    ├── standard-receipt.test.mjs
+    ├── bounded-reader.test.mjs
     ├── demo.test.mjs
     └── package-hygiene.test.mjs
 ```
