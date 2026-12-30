@@ -1,0 +1,36 @@
+{
+  "name": "@softledgers/paychain-receipt-adapter",
+  "version": "0.1.0",
+  "description": "Independent reference receipt adapter for PayChain Testnet (eip155:42472): maps ERC-20 transfer observations to CrossChainReceiptV1 legs, attaches optional PayChain anchor legs, and delegates every verdict to the neutral @softledgers/verify core.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./paychain-profile": "./src/paychain-profile.js",
+    "./evm-transfer": "./src/evm-transfer.js",
+    "./receipt-adapter": "./src/receipt-adapter.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/minikwave/paychain-receipt-adapter"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node demo/run-demo.mjs"
+  },
+  "dependencies": {
+    "@softledgers/verify": "github:minikwave/softledger-verify#eaec02a37a33616e07b3ece9038973119ec91fc0"
+  },
+  "keywords": [
+    "paychain",
+    "cross-chain-receipt",
+    "x402",
+    "settlement",
+    "verification",
+    "reference-adapter"
+  ]
+}
