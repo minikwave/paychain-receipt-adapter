@@ -7,6 +7,16 @@ PayChain Testnet and to Base, Ethereum, Solana and BNB Smart Chain, and how
 
 ## 1. Where this repository sits
 
+Blockwave Labs' corporate card for AI agents is built in three layers:
+**SoftAgent** (intent → policy → approval → execution → verification),
+**SoftLedger** (limits, budget reservation, idempotent kill switch, ledger,
+reconciliation — and the neutral `@softledgers/verify` core) and **PayChain
+v2** (the settlement rail and the shared receipt envelope, this repository),
+with **SoftCard** as the card product on top of the third layer and
+**SoftAccess** as the browser review surface. The diagram below shows this
+repository beside the neutral core.
+
+
 ```
                       ┌────────────────────────────────────────────────────────────┐
                       │  PayChain Testnet · eip155:42472 · (chainId 42472)         │

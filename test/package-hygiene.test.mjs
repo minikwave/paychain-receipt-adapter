@@ -60,6 +60,15 @@ test("README carries the AI-assistance notice, core link and independence discla
   assert.match(readme, /Built from our upstream work/);
 });
 
+test("README maps the three layers and names SoftCard and SoftAccess", () => {
+  const readme = read("README.md");
+  for (const token of ["SoftAgent", "SoftLedger", "PayChain v2", "SoftCard", "SoftAccess"]) {
+    assert.match(readme, new RegExp(token), token);
+  }
+  assert.match(readme, /three layers/i);
+  assert.match(read("docs/ARCHITECTURE.md"), /three layers/i);
+});
+
 test("SECURITY.md exists and names a reporting contact", () => {
   const security = read("SECURITY.md");
   assert.match(security, /Reporting a vulnerability/i);

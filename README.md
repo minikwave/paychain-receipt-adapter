@@ -23,6 +23,25 @@ PayChain-specific glue lives here, nowhere else.
 > testnet network this adapter demonstrates; nothing here is a statement on
 > anyone's behalf.
 
+## Where this sits: the three layers
+
+Blockwave Labs builds the **corporate card for AI agents** in three layers.
+This repository is the third one; it delegates every decision to the
+chain-agnostic core and owns only the PayChain-specific glue.
+
+| Layer | What it decides | Public artifact |
+|---|---|---|
+| 1 · **SoftAgent** | intent → policy → approval → execution → verification; `UNKNOWN` / `HOLD` goes to a person, only a pass runs once | `softagent-examples`, `softagent-report-recovery` |
+| 2 · **SoftLedger** | limits, budget reservation, idempotent kill switch, ledger, reconciliation — and the neutral verification core | `softledger-verify` |
+| 3 · **PayChain v2** | the settlement rail and the shared receipt envelope (`x402 · MPP · A2A · UCP`); on top of it sits **SoftCard**, the corporate card for AI agents — every payment is checked against policy, approved, and receipted before it runs | this repository (`paychain-receipt-adapter`) |
+
+**SoftAccess** is the browser review surface that picks which verification a
+developer session may run and blocks paid fallback. Standards mapping for each
+layer: the core carries the rule-to-code tables in its
+[`docs/STANDARDS-MAPPING.md`](https://github.com/minikwave/softledger-verify/blob/main/docs/STANDARDS-MAPPING.md);
+this repository wires the chain and receipt side of that map (see
+[Standards wired](#standards-wired) below).
+
 ## What it shows
 
 A PayChain Testnet transfer of **USD-TEST** is accepted, final and canonical —
@@ -205,9 +224,13 @@ The chain-agnostic rules come from the public standard texts and live in
 | CrossChainReceiptV1 | `cross-chain-receipt` | schema, payload hash, verdict ladder |
 | Bounded wait | `bounded-wait` | deadline-bounded permit pool behind `createBoundedBlockReader` |
 
-WIMSE attempt receipts, W3C `NOT_EVALUABLE` authority-order verdicts and CFRG
-ML-DSA context cases are chain-independent and remain in the core; this adapter
-neither re-implements nor duplicates them.
+WIMSE attempt receipts, the WIMSE receiver verdict (`ALLOW` / `REFUSE` /
+`STALE` / `NOT_EVALUABLE`), WIMSE `field_bindings` (RFC 6901 pointers,
+`uses_remaining`), the NIST PQC transition guard (ML-DSA parameter-set pins,
+JOSE composite `-07` and per-hop algorithm visibility), W3C `NOT_EVALUABLE`
+authority-order verdicts and CFRG ML-DSA context cases are chain-independent
+and remain in the core; this adapter neither re-implements nor duplicates
+them.
 
 ## What this adapter does not do
 
@@ -236,6 +259,9 @@ neither re-implements nor duplicates them.
   and should be re-verified before use.
 - Whether an asset is `OFFICIAL` is supplied by the caller's registry; this
   package ships no registry service.
+- The pinned `@softledgers/verify` dependency is v0.3.0 (commit
+  `3ecb34c788c213fdfb316adc18a29331627359ba`); a newer core commit is adopted
+  deliberately, not automatically.
 
 ## License and naming
 
