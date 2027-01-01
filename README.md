@@ -226,8 +226,10 @@ The chain-agnostic rules come from the public standard texts and live in
 
 WIMSE attempt receipts, the WIMSE receiver verdict (`ALLOW` / `REFUSE` /
 `STALE` / `NOT_EVALUABLE`), WIMSE `field_bindings` (RFC 6901 pointers,
-`uses_remaining`), the NIST PQC transition guard (ML-DSA parameter-set pins,
-JOSE composite `-07` and per-hop algorithm visibility), W3C `NOT_EVALUABLE`
+`uses_remaining`), the handoff profile (v0.4.0: receiver-pinned
+`required_fields` with table provenance, receiver `revocationPolicy` and an
+exact clock), the NIST PQC transition guard (ML-DSA parameter-set pins, JOSE
+composite `-07` and per-hop algorithm visibility), W3C `NOT_EVALUABLE`
 authority-order verdicts and CFRG ML-DSA context cases are chain-independent
 and remain in the core; this adapter neither re-implements nor duplicates
 them.
@@ -259,9 +261,14 @@ them.
   and should be re-verified before use.
 - Whether an asset is `OFFICIAL` is supplied by the caller's registry; this
   package ships no registry service.
-- The pinned `@softledgers/verify` dependency is v0.3.0 (commit
-  `3ecb34c788c213fdfb316adc18a29331627359ba`); a newer core commit is adopted
+- The pinned `@softledgers/verify` dependency is v0.4.0 (commit
+  `276aa41881b67f111af5716d83d87d798b4ce9a2`); a newer core commit is adopted
   deliberately, not automatically.
+- The pinned core's v0.4.0 `handoff-profile` module (approval handoff:
+  `approver_id`, receiver-pinned `required_fields`, revocation policy and clock
+  basis) is available to callers, but this adapter's receipt envelope does not
+  call it: a receipt records a payment, not an approval handoff, so the module
+  is used from the core directly.
 
 ## License and naming
 

@@ -27,7 +27,7 @@
     "demo:standards": "node demo/run-standards-demo.mjs"
   },
   "dependencies": {
-    "@softledgers/verify": "github:minikwave/softledger-verify#3ecb34c788c213fdfb316adc18a29331627359ba"
+    "@softledgers/verify": "github:minikwave/softledger-verify#276aa41881b67f111af5716d83d87d798b4ce9a2"
   },
   "keywords": [
     "paychain",
