@@ -215,6 +215,7 @@ The chain-agnostic rules come from the public standard texts and live in
 | Surface | Module in `@softledgers/verify` | Used here for |
 |---|---|---|
 | x402 settlement reference (§5.3.3) | `x402-settlement` | grading the execution transaction hash |
+| x402 discovery record (§8.3, PR #5011) | `x402-discovery` (core) and `src/x402-resource.js` | the stored `resource` is kept verbatim; an MCP tool identity is (`resource` cut at the first `#`, `extensions.bazaar.info.input.toolName`); no normalization |
 | x402 payTo readiness | `x402-payto` | payout destination check |
 | Expected recipient binding | `mpp-binding` | recipient binding per `(realm, paymentMethod, network)` in `StandardReceiptV2` |
 | NTI revocation promptness (`nti.revocation.promptness/1`) | `nti-revocation-promptness` | optional promptness layer in `StandardReceiptV2` |
@@ -229,10 +230,11 @@ WIMSE attempt receipts, the WIMSE receiver verdict (`ALLOW` / `REFUSE` /
 `uses_remaining`), the handoff profile (v0.4.0: receiver-pinned
 `required_fields` with table provenance, receiver `revocationPolicy` and an
 exact clock), the NIST PQC transition guard (ML-DSA parameter-set pins, JOSE
-composite `-07` and per-hop algorithm visibility), W3C `NOT_EVALUABLE`
-authority-order verdicts and CFRG ML-DSA context cases are chain-independent
-and remain in the core; this adapter neither re-implements nor duplicates
-them.
+composite `-07` and per-hop algorithm visibility), the v0.5.0 `two-level-verdict`
+(`final_verdict` beside `enforcement_decision`), `evidence-binding` and
+`signature-evidence` modules, W3C `NOT_EVALUABLE` authority-order verdicts and
+CFRG ML-DSA context cases are chain-independent and remain in the core; this
+adapter neither re-implements nor duplicates them.
 
 ## What this adapter does not do
 
@@ -261,14 +263,14 @@ them.
   and should be re-verified before use.
 - Whether an asset is `OFFICIAL` is supplied by the caller's registry; this
   package ships no registry service.
-- The pinned `@softledgers/verify` dependency is v0.4.0 (commit
-  `276aa41881b67f111af5716d83d87d798b4ce9a2`); a newer core commit is adopted
+- The pinned `@softledgers/verify` dependency is v0.5.0 (commit
+  `dd01c2e43f916ff227e3ff435f371a1980ec607c`); a newer core commit is adopted
   deliberately, not automatically.
-- The pinned core's v0.4.0 `handoff-profile` module (approval handoff:
-  `approver_id`, receiver-pinned `required_fields`, revocation policy and clock
-  basis) is available to callers, but this adapter's receipt envelope does not
-  call it: a receipt records a payment, not an approval handoff, so the module
-  is used from the core directly.
+- The pinned core's v0.5.0 modules (`two-level-verdict`, `evidence-binding`,
+  `signature-evidence`) and the v0.4.0 `handoff-profile` module are available
+  to callers, but this adapter's receipt envelope does not call them: a
+  receipt records a payment, not a conformance grading or an approval
+  handoff, so those modules are used from the core directly.
 
 ## License and naming
 

@@ -35,6 +35,7 @@ import {
 } from "@softledgers/verify/nti-revocation-promptness";
 import { isValidEndOfBlockAnchor } from "@softledgers/verify/block-snapshot";
 import { buildPaychainReceiptFromTransfer } from "./receipt-adapter.js";
+import { describeX402Resource } from "./x402-resource.js";
 
 export const STANDARD_RECEIPT_SCHEMA = "softledger.standard-receipt.v2";
 
@@ -176,6 +177,7 @@ function envelope(parts) {
     profile = null,
     bindingInput = null,
     recipientBinding = null,
+    resourceBinding = null,
     revocationPromptness = null,
     endOfBlockAnchor = null,
     endOfBlockAnchorStatus = "ABSENT",
@@ -193,6 +195,10 @@ function envelope(parts) {
     realm: bindingInput?.realm ?? null,
     paymentMethod,
     network: bindingInput?.network ?? null,
+    // x402 PR #5011: the resource is recorded as supplied (never normalized)
+    // and an MCP tool identity is built from the first-# base plus the
+    // extension toolName. null when the binding carries no resource.
+    resourceBinding,
     verdict,
     settled: verdict === STANDARD_VERDICT.SETTLED,
     hold: verdict === STANDARD_VERDICT.HOLD,
@@ -252,6 +258,23 @@ export function buildStandardReceipt(input) {
   }
   const { standard, profile, input: bindingInput, verdict: recipientBinding } =
     binding;
+  const resourceBinding =
+    standard === "x402" &&
+    (typeof bindingInput?.resource === "string" ||
+      (bindingInput?.resource &&
+        typeof bindingInput.resource === "object" &&
+        !Array.isArray(bindingInput.resource)))
+      ? describeX402Resource(
+          typeof bindingInput.resource === "string" &&
+            bindingInput.resourceType !== undefined
+            ? {
+                resource: bindingInput.resource,
+                type: bindingInput.resourceType,
+                extensions: bindingInput.resourceExtensions,
+              }
+            : bindingInput.resource,
+        )
+      : null;
 
   const revocationPromptness =
     input?.revocation !== undefined && input?.revocation !== null
@@ -267,6 +290,7 @@ export function buildStandardReceipt(input) {
       profile,
       bindingInput,
       recipientBinding,
+      resourceBinding,
       revocationPromptness,
       verdict: notEvaluable
         ? STANDARD_VERDICT.NOT_EVALUABLE
@@ -286,6 +310,7 @@ export function buildStandardReceipt(input) {
       profile,
       bindingInput,
       recipientBinding,
+      resourceBinding,
       revocationPromptness,
       verdict: STANDARD_VERDICT.NOT_EVALUABLE,
       reasons: [STANDARD_RECEIPT_REASON.TRANSFER_INPUT_REQUIRED],
@@ -300,6 +325,7 @@ export function buildStandardReceipt(input) {
       profile,
       bindingInput,
       recipientBinding,
+      resourceBinding,
       revocationPromptness,
       verdict: notEvaluable
         ? STANDARD_VERDICT.NOT_EVALUABLE
@@ -385,6 +411,7 @@ export function buildStandardReceipt(input) {
     profile,
     bindingInput,
     recipientBinding,
+    resourceBinding,
     revocationPromptness,
     endOfBlockAnchor: anchor,
     endOfBlockAnchorStatus: anchorStatus,
